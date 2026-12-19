@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Connect to Jarvis</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:     #faf6f0;
+      --card:   #fffefd;
+      --border: #e4d8cc;
+      --accent: #bd502f;
+      --adim:   rgba(245,174,127,0.15);
+      --text:   #302721;
+      --muted:  #75685e;
+    }
+    body {
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+      font-family: Calibri, 'Trebuchet MS', system-ui, sans-serif;
+      color: var(--text);
+      background: radial-gradient(ellipse at 50% 32%, #ffe2ca, var(--bg) 65%);
+    }
+    .card {
+      width: min(100%, 394px);
+      padding: 22px clamp(20px, 6vw, 36px) 30px;
+      border-radius: 30px;
+      text-align: center;
+      background: var(--card);
+      border: 1px solid var(--border);
+      box-shadow: 0 14px 60px #73391c0d;
+    }
+    picture img {
+      display: block;
+      height: clamp(104px, 25vh, 204px);
+      width: auto;
+      margin: auto;
+      filter: drop-shadow(0 8px 6px #8043121a);
+    }
+    h1 {
+      font: bold clamp(23px, 6vw, 29px) 'Century Gothic', 'Trebuchet MS', system-ui, sans-serif;
+      letter-spacing: -.04em;
+      margin: 12px 0;
+    }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+    .hint {
+      font-size: 16px;
+      color: var(--muted);
+      line-height: 1.55;
+      margin-bottom: 20px;
+    }
+    .key-wrap {
+      position: relative;
+      margin-bottom: 16px;
+    }
+    .key-input {
+      width: 100%;
+      padding: 12px 8px;
+      background: var(--bg);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      color: var(--text);
+      font-size: clamp(20px, 6.8vw, 28px);
+      font-weight: 700;
+      font-family: 'Courier New', monospace;
+      text-align: center;
+      letter-spacing: clamp(3px, 1.4vw, 8px);
+      text-transform: uppercase;
+      outline: none;
+      transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+      caret-color: var(--accent);
+    }
+    .key-input::placeholder {
+      color: var(--muted);
+      letter-spacing: 6px;
+      font-size: 20px;
+    }
+    .key-input:focus {
+      border-color: var(--accent);
+      background: var(--adim);
+      box-shadow: 0 0 0 3px rgba(245,174,127,0.12);
+    }
+    .err {
+      font-size: 12px;
+      color: #b3382c;
+      min-height: 18px;
+      margin-bottom: 14px;
+    }
+    .btn {
+      width: 100%;
+      padding: 14px;
+      background: var(--accent);
+      color: white;
+      font-weight: 700;
+      letter-spacing: .02em;
+      font-size: 15px;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+    .btn:hover  { opacity: 0.88; }
+    .btn:active { transform: scale(0.98); }
+    @keyframes shake {
+      0%,100% { transform: translateX(0); }
+      20%,60% { transform: translateX(-7px); }
+      40%,80% { transform: translateX(7px); }
+    }
+    .shake { animation: shake 0.35s ease; }
+    .voice-note {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 20px;
+      line-height: 1.6;
+    }
+    #reconnecting {
+      display: none;
+      color: var(--muted);
+      font-size: 12px;
+      margin-bottom: 16px;
+    }
+  </style>
+</head>
+<body>
+  <div class="card" id="card">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="/companion-still.webp">
+      <img width="256" height="300" src="/companion.webp" alt="">
+    </picture>
+    <h1>Connect to Jarvis</h1>
+    <p id="reconnecting">Reconnecting…</p>
+    <p class="hint">Enter the eight-character key from <strong>Setup → Remote control</strong> on your computer.</p>
+    <div class="key-wrap">
+      <input class="key-input" aria-label="Session key" id="key" type="text" maxlength="8"
+             autocomplete="off" autocorrect="off" spellcheck="false"
+             placeholder="········">
+    </div>
+    <div class="err" id="err" role="alert"></div>
+    <button class="btn" onclick="doLogin()">Connect</button>
+    <p class="voice-note">For voice commands, use the HTTPS dashboard and allow microphone access.</p>
+  </div>
+
+  <script>
+    // Try auto-reconnect with stored device token (set on first QR login)
+    (async function() {
+      const devTok = localStorage.getItem('jarvis_device_token');
+      if (!devTok) return;
+      document.getElementById('reconnecting').style.display = 'block';
+      try {
+        const r = await fetch('/api/device-login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ device_token: devTok }),
+        });
+        const d = await r.json();
+        if (d.ok && d.token) {
+          sessionStorage.setItem('jarvis_key', d.key);
+          sessionStorage.setItem('jarvis_token', d.token);
+          location.replace('/');
+          return;
+        }
+      } catch (_) {}
+      // Device token rejected (server restarted) — clear it and show normal form
+      localStorage.removeItem('jarvis_device_token');
+      document.getElementById('reconnecting').style.display = 'none';
+    })();
+
+    const inp = document.getElementById('key');
+    inp.focus();
+
+    inp.addEventListener('input', () => {
+      inp.value = inp.value.toUpperCase().replace(/[^A-Z2-9]/g, '');
+      if (inp.value.length === inp.maxLength) doLogin();
+    });
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+
+    async function doLogin() {
+      const key = inp.value.trim();
+      if (key.length !== inp.maxLength) { shake(); return; }
+      let data;
+      try {
+        const r = await fetch('/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pin: key })
+        });
+        data = await r.json();
+      } catch (e) {
+        document.getElementById('err').textContent = 'Connection error';
+        shake(); return;
+      }
+      if (data.ok && data.token) {
+        sessionStorage.setItem('jarvis_key', key);
+        sessionStorage.setItem('jarvis_token', data.token);
+        location.href = '/';
+      } else {
+        inp.value = '';
+        inp.focus();
+        document.getElementById('err').textContent = 'Invalid or expired key';
+        shake();
+      }
+    }
+
+    function shake() {
+      const c = document.getElementById('card');
+      c.classList.remove('shake');
+      void c.offsetWidth;
+      c.classList.add('shake');
+    }
+  </script>
+</body>
+</html>
